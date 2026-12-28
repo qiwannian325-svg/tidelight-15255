@@ -1,0 +1,104 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮灯群岛 · TIDELIGHT</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at 35% 45%,#144552,#081e30 55%,#071222);color:#ecfffb;font:16px system-ui,'Microsoft Yahei',sans-serif;margin:0;min-height:100vh}main{width:min(1140px,94vw);margin:auto;padding:4vh 0}header,nav,.stats,.tools{display:flex;justify-content:space-between;align-items:center;gap:8px}header{padding:0 0 22px;border-bottom:1px solid #d8fff429;letter-spacing:3px}strong{color:#ffda8c}small{color:#98bdc6}section{display:grid;grid-template-columns:1.9fr 1fr;align-items:center;gap:4%}
+#sea{position:relative;aspect-ratio:1.12;touch-action:manipulation}canvas{display:block;width:100%;height:100%;outline:none}
+button{cursor:pointer;background:#173748;border:1px solid #c9fff52b;border-radius:12px;font:inherit;color:inherit;padding:12px;flex:1}button:disabled{opacity:.42;cursor:default}button:not(:disabled):hover{border-color:#ffdc91}nav button{padding:11px 0}.on,#next{background:#ffdb92;color:#102537;font-weight:bold}h1{font-size:clamp(29px,3vw,46px);letter-spacing:5px;margin:6px 0 20px}.stats{margin:20px 0 12px;background:#07233199;border:1px solid #7cc2c433;border-radius:18px;padding:17px;text-align:center}.stats div{flex:1}.stats b{font-size:23px;display:block;margin-top:4px}progress{width:100%;accent-color:#61f5cb;height:9px}p{font-size:14px;line-height:1.9;color:#b9d4d9}#tip{color:#ffda8c;min-height:28px;margin:14px 0}#next{width:100%;margin-top:12px}footer{text-align:center;color:#99bfca;font-size:13px}#label{color:#75f5d0;letter-spacing:3px;font-weight:bold;font-size:13px}#rules{border-top:1px solid #9dd4d42e;margin-top:16px;padding-top:12px}
+@media(max-width:760px){section{display:block}main{max-width:480px;padding:15px 0}header{font-size:13px;padding-bottom:12px}h1{font-size:23px;margin:4px 0 10px}.stats{padding:7px;margin:10px 0 0}.stats b{font-size:18px}button{padding:9px}#tip{margin:5px 0;font-size:13px}#rules{margin:9px 0}footer{display:none}nav button{padding:7px 0}}
+</style>
+<main><header><b>✦　潮灯群岛　<small>TIDELIGHT</small></b><small id="record"></small></header>
+<section><div><div id="sea"></div><footer>点击岛灯　/　方向键选择　/　回车点亮　/　Z 撤销</footer></div>
+<aside><div id="label"></div><h1 id="title"></h1><nav id="levels"></nav>
+<div class="stats"><div><small>已点亮</small><b id="lit"></b></div><div><small>步数</small><b id="moves"></b></div><div><small>最优步数</small><b id="par"></b></div></div>
+<progress id="progress"></progress><div id="tip" aria-live="polite"></div>
+<div class="tools"><button id="undo">↶ 撤销</button><button id="reset">重开</button><button id="hint">✧ 提示</button></div>
+<button id="next" hidden>前往下一座群岛 →</button>
+<p id="rules">点亮所有岛灯。点按翻转，长按只预览。<br><span style="color:#6ef4d1">● 普通</span>　自身与上下左右邻灯<br><span style="color:#e9a7ff">◆ 紫晶</span>　自身与四个斜角邻灯<br><strong>◎ 双星</strong>　联动另一双星的十字范围，重叠抵消</p></aside></section></main>
+<script src="package/build/three.min.js"></script><script src="islands.js"></script><script src="logic.js"></script>
+<script>
+const $=s=>document.getElementById(s),T=THREE,scene=new T.Scene(),camera=new T.OrthographicCamera(-4,4,4,-4,.1,80),renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.outputColorSpace=T.SRGBColorSpace;
+$('sea').append(renderer.domElement);renderer.domElement.tabIndex=0;renderer.domElement.ariaLabel='岛灯棋盘';
+camera.position.set(3,12,9);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+let hemi=new T.HemisphereLight(0xe2fdff,0x689aff,1.75);scene.add(hemi);
+let sun=new T.DirectionalLight(0xffedda,2.5);sun.position.set(-4,8,4);scene.add(sun);
+const shapes=new Map(),mats=new Map();
+function mesh(parent,g,c,y,flat=false){
+ let key=c+':'+flat;if(!mats.has(key))mats.set(key,flat?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,roughness:.48,metalness:.12}));
+ let m=new T.Mesh(g,mats.get(key));m.position.y=y;parent.add(m);return m
+}
+function cyl(p,r,h,y,c,flat=false){let k=r+':'+h;if(!shapes.has(k))shapes.set(k,new T.CylinderGeometry(r,r*.94,h,48));return mesh(p,shapes.get(k),c,y,flat)}
+function ring(p,r,y,c,t=.012){let k='t'+r+':'+t;if(!shapes.has(k))shapes.set(k,new T.TorusGeometry(r,t,8,64));let m=mesh(p,shapes.get(k),c,y,true);m.rotation.x=Math.PI/2;return m}
+let stars=[];for(let i=0;i<125;i++){let x=Math.cos(i*47)*(3+i%13/9),z=Math.sin(i*47)*(3+i%13/9);let s=cyl(scene,.008+i%4*.004,.01,-.45,i%5?'#397187':'#75f4db',true);s.position.set(x,-.5,z);stars.push(s)}
+for(let r of [3.15,3.38,4.03])ring(scene,r,-.55,'#245367',.007);
+const board=new T.Group();scene.add(board);
+let level=0,P,v,path=[],best={},tiles=[],pick=[],focus=-1,preview=-1,hinted=-1;
+const diamond=new T.OctahedronGeometry(.14);
+function build(){
+ board.clear();tiles=[];pick=[];focus=preview=-1;
+ P.cell.forEach(({x,y,t},i)=>{
+ let g=new T.Group();board.add(g);g.position.set(x-(P.n-1)/2,0,y-(P.n-1)/2);
+ let body=cyl(g,.467,.53,-.23,'#13405b');body.userData.i=i;
+ cyl(g,.474,.055,-.075,'#438394');cyl(g,.46,.078,.06,'#225470');
+ let top=cyl(g,.412,.026,.115,'#122d49'),color=t==='x'?'#e3a2ff':t==='p'?'#ffcd75':'#64f7d5';
+ let rim=ring(g,.38,.14,color,.013),halo=ring(g,.487,.12,'#fff3bf',.024);
+ let lamp=new T.Group();g.add(lamp);
+ cyl(lamp,.19,.058,.159,'#33516a');let orb=cyl(lamp,.135,.105,.221,color,true);
+ if(t==='x'){orb.visible=false;mesh(lamp,diamond,color,.24,true)}
+ if(t==='p'){ring(g,.282,.151,color,.019);ring(g,.22,.151,color,.012)}
+ let beam=cyl(g,.31,.22,.16,color,true);beam.material=beam.material.clone();beam.material.transparent=true;beam.material.opacity=.16;beam.material.depthWrite=false;
+ for(let o of g.children){if(o.isMesh&&o!==halo&&o!==beam){o.userData.i=i;pick.push(o)}}
+ for(let o of lamp.children){o.userData.i=i;pick.push(o)}
+ tiles.push({g,top,rim,halo,lamp,beam,orb,color});
+ });fit()
+}
+function fit(){let w=$('sea').clientWidth,h=$('sea').clientHeight;renderer.setSize(w,h,false);let k=P.n*.56+.48;camera.top=k;camera.bottom=-k;camera.left=-k*w/h;camera.right=k*w/h;camera.updateProjectionMatrix()}
+window.onresize=fit;
+function select(i){focus=i;preview=i<0?0:P.effect[i];tiles.forEach((a,j)=>a.halo.visible=!!(preview>>j&1))}
+function save(){try{localStorage.tide03=JSON.stringify({level,path,best})}catch{}}
+function update(msg){hinted=-1;
+ let lit=P.cell.length-count(v);
+ if(!v)best[level]=Math.min(best[level]??Infinity,path.length);
+ $('record').textContent='已通关 '+Object.keys(best).length+' / 6';$('label').textContent='ISLAND  0'+(level+1)+'   /   '+(best[level]?'最佳 '+best[level]+' 步':'探索中');
+ $('title').textContent=names[level];$('lit').textContent=lit+'/'+P.cell.length;$('moves').textContent=path.length;$('par').textContent=P.par;
+ $('progress').max=P.cell.length;$('progress').value=lit;
+ $('levels').innerHTML=maps.map((_,j)=>'<button class="'+(level===j?'on':'')+'" data-l="'+j+'" '+(j>0&&!best[j-1]?'disabled':'')+'>'+(best[j]?'✓ ':'')+(j+1)+'</button>').join('');
+ $('tip').textContent=!v?(path.length===P.par?'✦ 完美航线 · 最少步数完成':'✦ 全部点亮！可重试最优解'):msg||'选择岛灯，点亮整座群岛';
+ $('next').hidden=!!v;$('next').textContent=level===5?'群岛巡航完成 · 回到起点':'下一座群岛 →';
+ $('hint').disabled=!v;$('undo').disabled=!path.length;
+ tiles.forEach(({lamp,rim,beam,top},i)=>{let on=!(v>>i&1);lamp.visible=beam.visible=on;rim.visible=on||P.cell[i].t!=='o';top.material.color.set('#102940')});
+ select(-1);save()
+}
+function start(j,steps=[]){tiles.forEach(a=>a.beam.material.dispose());level=j;P=puzzle(j);v=P.initial;path=[];for(let i of steps){if(!v||!P.effect[i])break;path.push(i);v^=P.effect[i]}build();update()}
+function press(i){if(!v||!P.effect[i])return;path.push(i);v^=P.effect[i];update();if(v)select(i)}
+$('undo').onclick=()=>{if(path.length){v^=P.effect[path.pop()];update('已撤销')}};
+$('reset').onclick=()=>start(level);$('next').onclick=()=>{if(!v)start((level+1)%6)};
+$('levels').onclick=e=>{if(e.target.dataset.l!==undefined&&+e.target.dataset.l!==level)start(+e.target.dataset.l)};
+$('hint').onclick=()=>{if(v){let m=P.solve(v),i=31-Math.clz32(m);hinted=i;select(i);renderer.domElement.focus({preventScroll:true});$('tip').textContent='按下金标岛灯 · 剩余最少 '+count(m)+' 步'}};
+const mark=mesh(scene,diamond,'#ffdb72',1,true);
+const ray=new T.Raycaster();
+function hit(e){let r=renderer.domElement.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height),camera);return ray.intersectObjects(pick,false)[0]?.object.userData.i??-1}
+renderer.domElement.onpointermove=e=>{if(e.pointerType==='mouse'&&v&&hinted<0){let i=hit(e);select(i);renderer.domElement.style.cursor=i<0?'default':'pointer'}};
+const touchBoard=renderer.domElement;
+let holdTimer,held=false;
+touchBoard.oncontextmenu=e=>e.preventDefault();
+touchBoard.onpointerdown=e=>{
+ clearTimeout(holdTimer);held=false;
+ if(e.pointerType!=='touch'||!v)return;
+ const i=hit(e);if(i<0)return;
+ holdTimer=setTimeout(()=>{held=true;hinted=-1;select(i);$('tip').textContent='预览中 · 点按岛灯确认翻转'},360);
+};
+touchBoard.onpointerup=touchBoard.onpointercancel=()=>clearTimeout(holdTimer);
+renderer.domElement.onclick=e=>{if(held){held=false;return}let i=hit(e);press(i);if(e.pointerType==='touch'&&v)select(-1)};
+onkeydown=e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(e.key.toLowerCase()==='z')return $('undo').click();
+ if(!v)return;let dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(dir){if(hinted>=0)$('tip').textContent='已切换到方向键选择';hinted=-1;e.preventDefault();renderer.domElement.focus({preventScroll:true});if(focus<0)return select(0);let {x,y}=P.cell[focus];for(let k=1;k<=P.n;k++){let i=P.cell.findIndex(c=>c.x===(x+dir[0]*k+P.n)%P.n&&c.y===(y+dir[1]*k+P.n)%P.n);if(i>=0)return select(i)}}
+ if(e.key==='Enter'&&focus>=0&&e.target.tagName!=='BUTTON'){e.preventDefault();press(focus)}};
+try{let data=JSON.parse(localStorage.tide03);best=data.best;start(data.level,data.path)}catch{best={};start(0)}
+function frame(t){
+ tiles.forEach((a,i)=>{let up=!(v>>i&1);a.g.position.y+=((up?.14:-.08)-a.g.position.y)*.19;a.lamp.position.y=.025*Math.sin(t*.003+i);a.lamp.rotation.y=t*.001});
+ let marked=hinted>=0?hinted:focus;mark.visible=marked>=0;if(mark.visible){mark.position.copy(tiles[marked].g.position);mark.position.y+=.68+.07*Math.sin(t*.005);mark.rotation.y=t*.003}
+ renderer.render(scene,camera);requestAnimationFrame(frame)
+}frame(0)
+</script></html>
+
